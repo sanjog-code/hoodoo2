@@ -38,7 +38,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onBackToCatalog }) => {
 
         <div className="md:col-span-7 space-y-6 text-sm sm:text-base text-stone-ink/90 leading-relaxed">
           <p>
-            Every core fleece runs between <strong>480GSM and 500GSM</strong>—heavy enough to cut wind on an evening freeway cruise and structured enough to drape cleanly from dropped shoulder seams without collapsing.
+            Every core fleece runs between <strong>480GSM and 500GSM</strong>—heavy enough to cut wind on an evening freeway cruise and structured enough to drape cleanly from dropped shoulder seams without collapsing. Each of our <strong>12 archive lots</strong> across hoodies, tees, footwear, and 18oz canvas carry goods is drafted at <strong>1:1 metric scale in Blender 5.3.0</strong> and stamped with our crosshair emblem.
           </p>
           <p>
             Graphics pull from West Coast calligraphy, hydraulic pinstriping, and band-cut pigment washes using breathable discharge ink that binds directly into raw combed cotton fibers.
@@ -89,22 +89,22 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onBackToCatalog }) => {
         <div className="grid grid-cols-1 md:grid-cols-3 border-l border-t border-stone-line">
           {[
             {
+              img: '/assets/editorial_graded/brand_identity.webp',
+              alt: 'HOODOO cotton cardstock hangtags with crosshair emblem, dye swatches, and shears',
+              title: 'Crosshair Identity',
+              meta: 'Hangtags & Mineral Swatches',
+            },
+            {
+              img: '/assets/editorial_graded/lookbook_05.webp',
+              alt: '18oz canvas tote, ribbed dock beanie, and crosshair sage cap on limestone',
+              title: '18oz Carry & Headwear',
+              meta: 'Hardware & Twill Program',
+            },
+            {
               img: '/assets/editorial_graded/lookbook_01.webp',
               alt: 'Vernon dye-house rack holding five 500GSM pigment hoodies',
               title: 'Vernon Dye Rack',
               meta: 'Small-Batch Lot Aging',
-            },
-            {
-              img: '/assets/editorial_graded/lookbook_02.webp',
-              alt: 'Heavy loopback cotton fleece fold and pattern shears on limestone',
-              title: '500GSM Loom Weight',
-              meta: '100% Combed Ring-Spun Cotton',
-            },
-            {
-              img: '/assets/editorial_graded/lookbook_03.webp',
-              alt: 'East LA loading dock wearing boxy washed asphalt pullover hoodie',
-              title: 'East LA Field Fit',
-              meta: 'Drop-Shoulder Structured Cut',
             },
           ].map((panel) => (
             <div key={panel.title} className="border-r border-b border-stone-line bg-stone-ground">

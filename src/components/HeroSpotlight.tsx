@@ -7,41 +7,11 @@ interface HeroSpotlightProps {
   product: Product;
   onAddToCart: (product: Product, size: string, color: string) => void;
   onOpenStudio: (product: Product, color?: string) => void;
-  onSelectCategoryJump: (category: 'hoodie' | 'tee' | 'kicks') => void;
+  onSelectCategoryJump: (category: 'hoodie' | 'tee' | 'kicks' | 'accessory') => void;
   spotlightItems: Product[];
   onSelectSpotlight: (product: Product) => void;
   activePalette?: BrandPalette;
 }
-
-const LOT_NUMBER_MAP: Record<string, string> = {
-  'wc-hero-hoodie': 'LOT 01',
-  'thumb-wc-01': 'LOT 02',
-  'thumb-wc-02': 'LOT 03',
-  'thumb-wc-03': 'LOT 04',
-  'wc-cat-01': 'LOT 05',
-  'wc-cat-02': 'LOT 06',
-  'wc-cat-03': 'LOT 07',
-  'wc-cat-04': 'LOT 08',
-  'wc-cat-05': 'LOT 09',
-  'wc-cat-06': 'LOT 10',
-  'wc-cat-07': 'LOT 11',
-  'wc-cat-08': 'LOT 12',
-  'wc-cat-09': 'LOT 13',
-  'wc-cat-10': 'LOT 14',
-  'wc-cat-11': 'LOT 15',
-  'wc-cat-12': 'LOT 16',
-  'wc-cat-13': 'LOT 17',
-  'wc-cat-14': 'LOT 18',
-  'wc-cat-15': 'LOT 19',
-  'wc-cat-16': 'LOT 20',
-};
-
-const WEIGHT_STAMP_MAP: Record<string, string> = {
-  hoodie: '500GSM',
-  tee: '320GSM',
-  kicks: 'VULC 01',
-  all: '500GSM',
-};
 
 export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
   product,
@@ -66,15 +36,16 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
   }, [product]);
 
   const activeSwatch = product.swatches?.find((s) => s.name === selectedColor);
-  const frontImg =
-    product.id === 'wc-hero-hoodie' && (!activeSwatch || activeSwatch.name === 'Asphalt Charcoal')
-      ? '/assets/plates/hero-garment-specimen.png'
-      : activeSwatch?.image || product.image;
+  const frontImg = activeSwatch?.image || product.image;
   const backImg = activeSwatch?.backImage || product.backImage || frontImg;
   const displayImage = viewSide === 'back' ? backImg : frontImg;
+  const isCutout =
+    viewSide === 'back'
+      ? activeSwatch?.cutout !== false && product.cutout === true
+      : (activeSwatch?.cutout ?? product.cutout) === true;
 
-  const weightStamp = WEIGHT_STAMP_MAP[product.category] || '500GSM';
-  const lotStamp = LOT_NUMBER_MAP[product.id] || 'LOT 01';
+  const weightStamp = product.weightStamp || '500GSM';
+  const lotStamp = product.lot || 'LOT 01';
 
   return (
     <section
@@ -104,15 +75,29 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
           {/* Grounded Garment Specimen anchored directly onto the Limestone Plinth */}
           <div className="relative z-10 -mt-[19%] sm:-mt-[17%] lg:-mt-[15%] pb-3 sm:pb-5 flex flex-col items-center">
             <div className="relative w-[78%] max-w-[350px] sm:max-w-[400px] lg:max-w-[440px] aspect-[1024/1084] flex items-end justify-center">
-              <img
-                src={displayImage}
-                alt={`${product.name} in ${selectedColor} (${viewSide} view)`}
-                width={840}
-                height={888}
-                fetchPriority="high"
-                decoding="sync"
-                className="relative z-10 w-full h-full object-contain drop-shadow-[12px_14px_18px_rgba(20,20,19,0.28)] transition-opacity duration-200"
-              />
+              {isCutout ? (
+                <img
+                  src={displayImage}
+                  alt={`${product.name} in ${selectedColor} (${viewSide} view)`}
+                  width={840}
+                  height={888}
+                  fetchPriority="high"
+                  decoding="sync"
+                  className="relative z-10 w-full h-full object-contain drop-shadow-[12px_14px_18px_rgba(20,20,19,0.28)] transition-opacity duration-200"
+                />
+              ) : (
+                <div className="relative z-10 w-[86%] aspect-[4/5] border border-stone-line/80 bg-[#EAE7E0] overflow-hidden shadow-[0_18px_36px_rgba(20,20,19,0.16)]">
+                  <img
+                    src={displayImage}
+                    alt={`${product.name} in ${selectedColor} (${viewSide} view)`}
+                    width={800}
+                    height={1000}
+                    fetchPriority="high"
+                    decoding="sync"
+                    className="w-full h-full object-cover object-center dark:brightness-[0.88] dark:contrast-105"
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -262,6 +247,12 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
             image: '/assets/plates/band-kicks-image.png',
             alt: 'Distressed black suede vulcanized skate sneaker profile',
           },
+          {
+            key: 'accessory' as const,
+            label: 'ACCESSORIES',
+            image: '/assets/plates/band-accessories-image.webp',
+            alt: '18oz duck canvas tote, ribbed fisherman beanie, and sage crosshair cap',
+          },
         ].map((band) => (
           <button
             key={band.key}
@@ -319,7 +310,7 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                       : 'border-stone-line text-stone-muted hover:text-stone-ink bg-transparent'
                   }`}
                 >
-                  {LOT_NUMBER_MAP[item.id] || `LOT 0${idx + 1}`} · {item.name.split(' ')[0]}
+                  {item.lot} · {item.name.split(' ')[0]}
                 </button>
               );
             })}

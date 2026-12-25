@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import { HoodooLogo, BrandPalette } from './HoodooLogo';
 
+import type { ProductCategory } from '../types';
+
 interface FooterProps {
   onNavigate: (page: 'home' | 'about' | 'policy' | 'cookie-policy') => void;
-  onSelectCategory?: (category: 'all' | 'hoodie' | 'tee' | 'kicks') => void;
+  onSelectCategory?: (category: ProductCategory) => void;
   activePalette?: BrandPalette;
 }
 
@@ -23,7 +25,7 @@ export const Footer: React.FC<FooterProps> = ({
     }
   };
 
-  const handleCatClick = (cat: 'hoodie' | 'tee' | 'kicks') => {
+  const handleCatClick = (cat: 'hoodie' | 'tee' | 'kicks' | 'accessory') => {
     if (onSelectCategory) {
       onSelectCategory(cat);
     } else {
@@ -112,6 +114,15 @@ export const Footer: React.FC<FooterProps> = ({
                     className="text-stone-ink hover:text-ochre transition-colors"
                   >
                     Vulcanized Kicks
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleCatClick('accessory')}
+                    className="text-stone-ink hover:text-ochre transition-colors"
+                  >
+                    Canvas &amp; Accessories
                   </button>
                 </li>
               </ul>

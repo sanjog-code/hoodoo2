@@ -4,10 +4,11 @@ import {
   THUMBNAIL_PRODUCTS,
   CATALOG_PRODUCTS,
 } from './data/products';
-import type { Product, CartItem } from './types';
+import type { Product, ProductCategory, CartItem } from './types';
 import { Header } from './components/Header';
 import { HeroSpotlight } from './components/HeroSpotlight';
 import { CatalogGrid } from './components/CatalogGrid';
+import { BrandIdentitySection } from './components/BrandIdentitySection';
 import { EditorialLookbook } from './components/EditorialLookbook';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
@@ -25,7 +26,7 @@ const ThreeDStudioModal = lazy(() =>
 export function App() {
   const [activePage, setActivePage] = useState<'home' | 'about' | 'policy' | 'cookie-policy'>('home');
   const [selectedProduct, setSelectedProduct] = useState<Product>(FEATURED_HERO);
-  const [selectedCategory, setSelectedCategory] = useState<'all' | 'hoodie' | 'tee' | 'kicks'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<ProductCategory>('all');
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem('hoodoo_theme') === 'dark';
@@ -39,13 +40,22 @@ export function App() {
       const saved = localStorage.getItem('hoodoo_cart');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          // Drop stale v1 cart items that lack v2 `lot` / `collection_v2` paths
+          const valid = parsed.filter(
+            (item: CartItem) =>
+              item?.product?.lot &&
+              typeof item.product.image === 'string' &&
+              !item.product.image.includes('/assets/collection/')
+          );
+          if (valid.length > 0) return valid;
+        }
       }
       return [
         {
           product: FEATURED_HERO,
           selectedSize: 'L',
-          selectedColor: FEATURED_HERO.swatches?.[0]?.name || 'Asphalt Charcoal',
+          selectedColor: FEATURED_HERO.swatches?.[0]?.name || 'Asphalt',
           quantity: 1,
         },
       ];
@@ -54,7 +64,7 @@ export function App() {
         {
           product: FEATURED_HERO,
           selectedSize: 'L',
-          selectedColor: FEATURED_HERO.swatches?.[0]?.name || 'Asphalt Charcoal',
+          selectedColor: FEATURED_HERO.swatches?.[0]?.name || 'Asphalt',
           quantity: 1,
         },
       ];
@@ -70,7 +80,7 @@ export function App() {
   }>({
     isOpen: false,
     product: FEATURED_HERO,
-    color: 'Asphalt Charcoal',
+    color: 'Asphalt',
   });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -140,7 +150,7 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSelectCategory = (cat: 'all' | 'hoodie' | 'tee' | 'kicks') => {
+  const handleSelectCategory = (cat: ProductCategory) => {
     setSelectedCategory(cat);
     if (activePage !== 'home') {
       setActivePage('home');
@@ -148,7 +158,10 @@ export function App() {
   };
 
   const totalItems = cart.reduce((acc, item) => acc + item.quantity, 0);
-  const spotlightList = [FEATURED_HERO, ...THUMBNAIL_PRODUCTS];
+  const spotlightList = [
+    FEATURED_HERO,
+    ...THUMBNAIL_PRODUCTS.filter((p) => p.id !== FEATURED_HERO.id),
+  ];
 
   return (
     <div className="min-h-screen bg-stone-ground text-stone-ink font-sans flex flex-col">
@@ -189,6 +202,8 @@ export function App() {
               }
               onSelectSpotlight={setSelectedProduct}
             />
+
+            <BrandIdentitySection />
 
             <EditorialLookbook onSelectCategory={(cat) => setSelectedCategory(cat)} />
           </>

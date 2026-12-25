@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Search, X } from 'lucide-react';
-import type { Product } from '../types';
+import type { Product, ProductCategory } from '../types';
 import { BrandPalette } from './HoodooLogo';
 
 interface CatalogGridProps {
   products: Product[];
-  selectedCategory: 'all' | 'hoodie' | 'tee' | 'kicks';
-  onSelectCategory: (cat: 'all' | 'hoodie' | 'tee' | 'kicks') => void;
+  selectedCategory: ProductCategory;
+  onSelectCategory: (cat: ProductCategory) => void;
   onAddToCart: (product: Product, size: string, color: string) => void;
   onOpenStudio: (product: Product, color?: string) => void;
   onSelectSpotlight: (product: Product) => void;
@@ -32,6 +32,7 @@ export const CatalogGrid: React.FC<CatalogGridProps> = ({
       hoodie: products.filter((p) => p.category === 'hoodie').length,
       tee: products.filter((p) => p.category === 'tee').length,
       kicks: products.filter((p) => p.category === 'kicks').length,
+      accessory: products.filter((p) => p.category === 'accessory').length,
     };
   }, [products]);
 
@@ -53,11 +54,12 @@ export const CatalogGrid: React.FC<CatalogGridProps> = ({
     return list;
   }, [products, selectedCategory, searchQuery, sortBy]);
 
-  const tabs: { id: 'all' | 'hoodie' | 'tee' | 'kicks'; label: string; count: number }[] = [
+  const tabs: { id: ProductCategory; label: string; count: number }[] = [
     { id: 'all', label: 'ALL', count: counts.all },
     { id: 'hoodie', label: 'HOODIES', count: counts.hoodie },
     { id: 'tee', label: 'TEES', count: counts.tee },
     { id: 'kicks', label: 'KICKS', count: counts.kicks },
+    { id: 'accessory', label: 'ACCESSORIES', count: counts.accessory },
   ];
 
   return (
@@ -73,7 +75,7 @@ export const CatalogGrid: React.FC<CatalogGridProps> = ({
             ATELIER SPECIMEN INDEX
           </h2>
           <p className="mt-2 text-sm text-stone-muted max-w-xl">
-            Small-batch 500GSM fleece, pigment-washed tees, and vulcanized footwear. Inspect pigment lots or open any piece in 3D.
+            Twelve exact dye-house lots: 500GSM fleece, heavyweight pigment tees, suede footwear, and 18oz carry goods. Inspect every piece at 1:1 metric scale in 3D.
           </p>
         </div>
 
@@ -189,7 +191,7 @@ export const CatalogGrid: React.FC<CatalogGridProps> = ({
                 {/* Top Specimen Bar */}
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-mono uppercase tracking-[0.14em] tabular-lot text-stone-muted">
-                    LOT {String(idx + 5).padStart(2, '0')} · {item.category.toUpperCase()}
+                    {item.lot} · {item.category === 'accessory' ? 'ACC' : item.category.toUpperCase()}
                   </span>
                   <button
                     type="button"
@@ -202,24 +204,24 @@ export const CatalogGrid: React.FC<CatalogGridProps> = ({
                   </button>
                 </div>
 
-                {/* Garment Image Plate */}
+                {/* Seamless Limestone Studio Image Plate */}
                 <button
                   type="button"
                   onClick={() => {
                     onSelectSpotlight(item);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="relative aspect-[4/5] w-full bg-stone-slab/65 flex items-center justify-center p-3 overflow-hidden focus-visible:ring-2 focus-visible:ring-ochre"
+                  className="relative aspect-[4/5] w-full bg-[#EAE7E0] overflow-hidden focus-visible:ring-2 focus-visible:ring-ochre"
                   aria-label={`Feature ${item.name} in main lot spotlight`}
                 >
                   <img
                     src={displayImg}
                     alt={`${item.name} (${activeColor})`}
                     loading="eager"
-                    decoding="async"
-                    width={480}
-                    height={600}
-                    className="w-full h-full object-contain drop-shadow-[0_8px_14px_rgba(20,20,19,0.16)] transition-transform duration-300 hover:scale-[1.03]"
+                    decoding="sync"
+                    width={800}
+                    height={1000}
+                    className="w-full h-full object-cover object-center transition-transform duration-300 hover:scale-[1.03] dark:brightness-[0.88] dark:contrast-105"
                   />
                 </button>
 

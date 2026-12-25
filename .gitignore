@@ -28,3 +28,6 @@ dist-ssr
 
 .impeccable/review/
 .impeccable/config.local.json
+.impeccable/raw_v2/
+test-results/
+scripts/blender/blends/

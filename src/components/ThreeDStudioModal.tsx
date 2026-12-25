@@ -1,110 +1,105 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { X, RotateCw, Camera, Sparkles, Move3d } from 'lucide-react';
-import type { Product, Swatch } from '../types';
-import { BrandPalette, PALETTES } from './HoodooLogo';
+import { X, RotateCw, Ruler, Compass, Layers } from 'lucide-react';
+import type { Product } from '../types';
+import { CATALOG_PRODUCTS } from '../data/products';
 
 interface ThreeDStudioModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialProduct: Product;
   initialColor?: string;
-  palette?: BrandPalette;
 }
 
-// Module-level caches for zero-latency colorway swapping and minimal memory footprint
-const textureCache = new Map<string, THREE.Texture>();
-let sharedKicksNormal: THREE.Texture | null = null;
-let sharedKicksRoughness: THREE.Texture | null = null;
-let sharedHoodieNormal: THREE.Texture | null = null;
-let sharedTeeNormal: THREE.Texture | null = null;
-let sharedDracoLoader: DRACOLoader | null = null;
+type CameraPreset = 'iso' | 'front' | 'back' | 'detail';
 
-const getDracoLoader = () => {
-  if (!sharedDracoLoader) {
-    sharedDracoLoader = new DRACOLoader();
-    sharedDracoLoader.setDecoderPath('/draco/');
-    sharedDracoLoader.preload();
-  }
-  return sharedDracoLoader;
+interface MetricDims {
+  w: number;
+  d: number;
+  h: number;
+}
+
+const getSwatchHex = (product: Product, colorName: string): string => {
+  const sw = product.swatches?.find((s) => s.name === colorName);
+  return sw?.color || product.swatches?.[0]?.color || '#2A2928';
 };
 
-const detectLowEndDevice = (): boolean => {
-  if (typeof navigator === 'undefined' || typeof window === 'undefined') return false;
-  const cores = navigator.hardwareConcurrency || 4;
-  const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
-  const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-  return cores <= 4 || (typeof mem === 'number' && mem <= 4) || coarsePointer;
+/**
+ * Applies live dye-lot tinting to Fabric_Primary & Fabric_Rib material slots while
+ * preserving hardware (brass/black), vulcanized rubber soles, laces, woven tags & emblems.
+ */
+const applyDyeLotTint = (root: THREE.Object3D, hex: string) => {
+  const baseColor = new THREE.Color(hex);
+  const ribColor = baseColor.clone().multiplyScalar(0.84);
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    mats.forEach((mat) => {
+      if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+      const name = mat.name || '';
+      if (name.startsWith('Fabric_Primary')) {
+        mat.color.copy(baseColor);
+        mat.map = null;
+        mat.roughness = 0.94;
+        mat.metalness = 0.0;
+        mat.needsUpdate = true;
+      } else if (name.startsWith('Fabric_Rib')) {
+        mat.color.copy(ribColor);
+        mat.map = null;
+        mat.roughness = 0.96;
+        mat.metalness = 0.0;
+        mat.needsUpdate = true;
+      }
+    });
+  });
 };
 
-const getSharedFabricNormal = (isHoodie: boolean, anisotropy: number): THREE.Texture | null => {
-  if (isHoodie && sharedHoodieNormal) return sharedHoodieNormal;
-  if (!isHoodie && sharedTeeNormal) return sharedTeeNormal;
+const SHORT_SPECIMEN_LABELS: Record<string, string> = {
+  'hd-01': 'Slab',
+  'hd-02': 'Kiln',
+  'hd-03': 'Plinth',
+  'te-01': 'Vernon',
+  'te-02': 'Dockside',
+  'te-03': 'Pocket',
+  'kk-01': 'Venice',
+  'kk-02': 'Quarry',
+  'kk-03': 'Mule',
+  'ac-01': 'Tote',
+  'ac-02': 'Beanie',
+  'ac-03': 'Cap',
+};
 
-  const size = 128; // Lightweight 128x128 tileable procedural normal map (4x faster than 256)
+/**
+ * Generates a subtle procedural limestone micro-grain roughness/color canvas texture
+ * for the architectural 1:1 studio pedestal floor (zero external network fetches).
+ */
+const createPlinthTexture = (isDark: boolean): THREE.CanvasTexture => {
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = isDark ? '#1D1C1A' : '#E3E0D8';
+  ctx.fillRect(0, 0, size, size);
 
-  const imgData = ctx.createImageData(size, size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
-      let nx = 128;
-      let ny = 128;
-
-      if (isHoodie) {
-        const u = (x / size) * Math.PI * 32;
-        const v = (y / size) * Math.PI * 32;
-        const twill = Math.sin(u + v) * 0.4 + Math.sin(u * 2 - v) * 0.15;
-        const micro = (((x * 13 + y * 29) % 17) / 17) * 0.1 - 0.05;
-        nx = Math.min(255, Math.max(0, Math.floor(((twill + micro) * 0.45 + 0.5) * 255)));
-        ny = Math.min(255, Math.max(0, Math.floor((Math.cos(u - v) * 0.35 + 0.5) * 255)));
-      } else {
-        const u = (x / size) * Math.PI * 44;
-        const v = (y / size) * Math.PI * 44;
-        const wale = Math.sin(u * 2) * 0.35 + Math.cos(v) * 0.15;
-        nx = Math.min(255, Math.max(0, Math.floor((wale * 0.4 + 0.5) * 255)));
-        ny = Math.min(255, Math.max(0, Math.floor((Math.sin(v * 2) * 0.2 + 0.5) * 255)));
-      }
-
-      imgData.data[idx] = nx;
-      imgData.data[idx + 1] = ny;
-      imgData.data[idx + 2] = 255;
-      imgData.data[idx + 3] = 255;
-    }
+  for (let i = 0; i < 4200; i++) {
+    const x = (i * 73) % size;
+    const y = (i * 137 + Math.floor(i / 256) * 29) % size;
+    const v = (i * 19) % 14;
+    ctx.fillStyle = isDark
+      ? `rgba(255,255,255,${0.008 + v * 0.001})`
+      : `rgba(20,20,19,${0.012 + v * 0.0015})`;
+    ctx.fillRect(x, y, 2, 2);
   }
 
-  ctx.putImageData(imgData, 0, 0);
-  const normalTex = new THREE.CanvasTexture(canvas);
-  normalTex.wrapS = THREE.RepeatWrapping;
-  normalTex.wrapT = THREE.RepeatWrapping;
-  normalTex.repeat.set(isHoodie ? 28 : 36, isHoodie ? 28 : 36);
-  normalTex.anisotropy = anisotropy;
-
-  if (isHoodie) sharedHoodieNormal = normalTex;
-  else sharedTeeNormal = normalTex;
-
-  return normalTex;
-};
-
-const disposeObjectGeometryAndMaterials = (root: THREE.Object3D) => {
-  root.traverse((child) => {
-    const mesh = child as THREE.Mesh;
-    if (mesh.isMesh) {
-      mesh.geometry?.dispose();
-      if (Array.isArray(mesh.material)) {
-        mesh.material.forEach((m) => m.dispose());
-      } else {
-        mesh.material?.dispose();
-      }
-    }
-  });
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
 };
 
 export const ThreeDStudioModal: React.FC<ThreeDStudioModalProps> = ({
@@ -112,781 +107,591 @@ export const ThreeDStudioModal: React.FC<ThreeDStudioModalProps> = ({
   onClose,
   initialProduct,
   initialColor,
-  palette = 'silver',
 }) => {
-  const currentPalette = PALETTES[palette] || PALETTES.silver;
-  const mountRef = useRef<HTMLDivElement>(null);
-
-  const activeProduct = initialProduct;
+  const [activeProduct, setActiveProduct] = useState<Product>(initialProduct);
   const [activeColor, setActiveColor] = useState<string>(
-    initialColor || initialProduct.swatches?.[0]?.name || 'Standard'
+    initialColor || initialProduct.swatches?.[0]?.name || 'Asphalt'
   );
-  const [isAutoRotate, setIsAutoRotate] = useState<boolean>(() => {
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return false;
-    }
-    return true;
-  });
-  const [activePreset, setActivePreset] = useState<'front' | 'back' | 'angle' | 'close'>('front');
+  const [autoRotate, setAutoRotate] = useState<boolean>(true);
+  const [preset, setPreset] = useState<CameraPreset>('iso');
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [snapshotTaken, setSnapshotTaken] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [metricDims, setMetricDims] = useState<MetricDims | null>(null);
+  const [triCount, setTriCount] = useState<number>(0);
 
+  const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
-  const currentModelGroupRef = useRef<THREE.Group | null>(null);
-  const fabricMeshRef = useRef<THREE.Mesh | null>(null);
-  const floorRef = useRef<THREE.Mesh | null>(null);
-  const pedestalRef = useRef<THREE.Mesh | null>(null);
-  const needsRenderRef = useRef<boolean>(true);
-  const isLowEndRef = useRef<boolean>(false);
+  const modelGroupRef = useRef<THREE.Group | null>(null);
+  const plinthGroupRef = useRef<THREE.Group | null>(null);
+  const framingRef = useRef<{ center: THREE.Vector3; radius: number }>({
+    center: new THREE.Vector3(0, 0.35, 0),
+    radius: 0.45,
+  });
+  const targetCamRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+  const activeColorRef = useRef<string>(activeColor);
+  const activeProductRef = useRef<Product>(activeProduct);
+  const autoRotateRef = useRef<boolean>(autoRotate);
 
+  activeColorRef.current = activeColor;
+  activeProductRef.current = activeProduct;
+  autoRotateRef.current = autoRotate;
+
+  // Sync incoming product/color props when modal opens
   useEffect(() => {
-    if (isOpen) {
-      setActiveColor(initialColor || initialProduct.swatches?.[0]?.name || 'Standard');
-      setActivePreset('front');
-    }
-  }, [isOpen, initialProduct.id, initialColor]);
+    if (!isOpen) return;
+    setActiveProduct(initialProduct);
+    setActiveColor(initialColor || initialProduct.swatches?.[0]?.name || 'Asphalt');
+    setPreset('iso');
+    setAutoRotate(true);
+  }, [isOpen, initialProduct, initialColor]);
 
-  // Main Three.js Scene Setup with hardware-adaptive quality & on-demand rendering
+  // Escape key & scroll lock
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, onClose]);
+
+  const moveCameraToPreset = useCallback((p: CameraPreset, instant = false) => {
+    const { center, radius } = framingRef.current;
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+
+    const fovRad = THREE.MathUtils.degToRad(cam.fov);
+    const dist = (radius / Math.sin(fovRad / 2)) * 1.48;
+
+    let pos: THREE.Vector3;
+    let tgt = center.clone();
+
+    switch (p) {
+      case 'front':
+        pos = new THREE.Vector3(center.x, center.y + radius * 0.14, center.z + dist * 0.98);
+        break;
+      case 'back':
+        pos = new THREE.Vector3(center.x, center.y + radius * 0.14, center.z - dist * 0.98);
+        break;
+      case 'detail':
+        pos = new THREE.Vector3(
+          center.x + dist * 0.42,
+          center.y + radius * 0.56,
+          center.z + dist * 0.54
+        );
+        tgt = new THREE.Vector3(center.x, center.y + radius * 0.25, center.z);
+        break;
+      case 'iso':
+      default:
+        // Front-3/4 angle showcasing laces/vamp/pocket cleanly under key light
+        pos = new THREE.Vector3(
+          center.x - dist * 0.58,
+          center.y + radius * 0.44,
+          center.z + dist * 0.80
+        );
+        break;
+    }
+
+    if (instant) {
+      cam.position.copy(pos);
+      ctrl.target.copy(tgt);
+      ctrl.update();
+      targetCamRef.current = null;
+    } else {
+      targetCamRef.current = { pos, target: tgt };
+    }
+    setPreset(p);
+  }, []);
+
+  // Build WebGL scene once per modal open
   useEffect(() => {
     if (!isOpen || !mountRef.current) return;
-
     const container = mountRef.current;
-    const width = container.clientWidth;
-    const height = container.clientHeight;
-    const lowEnd = detectLowEndDevice();
-    isLowEndRef.current = lowEnd;
+    const isDark = document.documentElement.classList.contains('dark');
 
     const scene = new THREE.Scene();
+    scene.background = new THREE.Color(isDark ? '#181715' : '#ECEAE4');
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 50);
-    camera.position.set(0, 0.08, 2.2);
+    const width = container.clientWidth || 800;
+    const height = container.clientHeight || 560;
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.01, 30);
+    camera.position.set(1.0, 0.7, 1.35);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: !lowEnd,
-      alpha: true,
-      preserveDrawingBuffer: true,
-      powerPreference: lowEnd ? 'default' : 'high-performance',
+      antialias: true,
+      powerPreference: 'high-performance',
     });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowEnd ? 1.25 : 1.5));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.24;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = isDark ? 1.15 : 1.04;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
-    rendererRef.current = renderer;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    controls.minDistance = 1.0;
-    controls.maxDistance = 4.0;
-    controls.maxPolarAngle = Math.PI / 2 + 0.12;
-    controls.target.set(0, -0.05, 0);
-    controls.autoRotate = isAutoRotate;
-    controls.autoRotateSpeed = 1.4;
+    controls.enablePan = false;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.minPolarAngle = 0.08;
+    controls.addEventListener('start', () => {
+      targetCamRef.current = null;
+      setAutoRotate(false);
+    });
     controlsRef.current = controls;
 
-    controls.addEventListener('change', () => {
-      needsRenderRef.current = true;
+    // Architectural 3-point Concrete Dye-House Lighting
+    const hemi = new THREE.HemisphereLight(
+      isDark ? 0xd9d5cc : 0xfffdf8,
+      isDark ? 0x262421 : 0xcfc9bc,
+      isDark ? 0.95 : 1.15
+    );
+    scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xfff6e8, isDark ? 2.1 : 1.75);
+    key.position.set(-2.4, 3.2, 2.8);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.bias = -0.0004;
+    key.shadow.radius = 3;
+    scene.add(key);
+
+    const fill = new THREE.DirectionalLight(0xdce6f5, 0.95);
+    fill.position.set(2.6, 1.8, 1.8);
+    scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0xffffff, isDark ? 1.15 : 0.75);
+    rim.position.set(0.4, 2.2, -2.8);
+    scene.add(rim);
+
+    // 1:1 Studio Pedestal Group (scaled dynamically around loaded Box3)
+    const plinthGroup = new THREE.Group();
+    const plinthTex = createPlinthTexture(isDark);
+    const plinthGeo = new THREE.CylinderGeometry(0.55, 0.58, 0.035, 64);
+    const plinthMat = new THREE.MeshStandardMaterial({
+      map: plinthTex,
+      roughness: 0.9,
+      metalness: 0.02,
     });
+    const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
+    plinthMesh.position.y = -0.0185;
+    plinthMesh.receiveShadow = true;
+    plinthGroup.add(plinthMesh);
 
-    // Balanced 3-Light Studio Rig + Ambient
-    const keyLight = new THREE.DirectionalLight(0xfff6ec, 3.2);
-    keyLight.position.set(2.2, 3.0, 2.0);
-    keyLight.castShadow = true;
-    const shadowSize = lowEnd ? 512 : 1024;
-    keyLight.shadow.mapSize.width = shadowSize;
-    keyLight.shadow.mapSize.height = shadowSize;
-    keyLight.shadow.bias = -0.0003;
-    scene.add(keyLight);
-
-    const fillLight = new THREE.DirectionalLight(0xdbeafe, 1.3);
-    fillLight.position.set(-2.5, 1.5, 1.5);
-    scene.add(fillLight);
-
-    const rimLight = new THREE.DirectionalLight(0xffffff, 4.0);
-    rimLight.position.set(0, 2.8, -2.4);
-    scene.add(rimLight);
-
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
-    scene.add(ambientLight);
-
-    const floorGeo = new THREE.PlaneGeometry(14, 14);
-    const floorMat = new THREE.ShadowMaterial({ opacity: 0.42 });
-    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-    floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.y = -1.12;
-    floorMesh.receiveShadow = true;
-    scene.add(floorMesh);
-    floorRef.current = floorMesh;
-
-    const pedestalGeo = new THREE.CylinderGeometry(0.85, 0.90, 0.03, lowEnd ? 32 : 48);
-    const pedestalMat = new THREE.MeshStandardMaterial({
-      color: 0x141416,
-      roughness: 0.45,
-      metalness: 0.25,
+    const rimRingGeo = new THREE.RingGeometry(0.51, 0.516, 64);
+    rimRingGeo.rotateX(-Math.PI / 2);
+    const rimRingMat = new THREE.MeshBasicMaterial({
+      color: isDark ? 0xb54a28 : 0xb54a28,
+      transparent: true,
+      opacity: 0.45,
     });
-    const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
-    pedestal.position.y = -1.13;
-    pedestal.receiveShadow = true;
-    scene.add(pedestal);
-    pedestalRef.current = pedestal;
+    const rimRing = new THREE.Mesh(rimRingGeo, rimRingMat);
+    rimRing.position.y = -0.0005;
+    plinthGroup.add(rimRing);
 
-    // On-demand render loop: pauses when tab hidden or idle with autoRotate off
-    let animationFrameId = 0;
-    let lastFrameTime = 0;
-    const minFrameMs = lowEnd ? 32 : 16; // Cap ~30fps on low-end GPUs, 60fps otherwise
-    needsRenderRef.current = true;
+    // Concentric crosshair scale rings strictly inside circular pedestal (zero square overhang)
+    const gridColor = isDark ? 0x3b3833 : 0xc6c0b4;
+    const guideMat = new THREE.MeshBasicMaterial({
+      color: gridColor,
+      transparent: true,
+      opacity: 0.6,
+    });
+    [0.18, 0.34].forEach((r) => {
+      const rg = new THREE.RingGeometry(r, r + 0.004, 64);
+      rg.rotateX(-Math.PI / 2);
+      const rm = new THREE.Mesh(rg, guideMat);
+      rm.position.y = -0.0007;
+      plinthGroup.add(rm);
+    });
+    const crossVerts = new Float32Array([
+      -0.5, -0.0006, 0, 0.5, -0.0006, 0,
+      0, -0.0006, -0.5, 0, -0.0006, 0.5,
+    ]);
+    const crossGeo = new THREE.BufferGeometry();
+    crossGeo.setAttribute('position', new THREE.BufferAttribute(crossVerts, 3));
+    const crossMat = new THREE.LineBasicMaterial({ color: gridColor, transparent: true, opacity: 0.55 });
+    plinthGroup.add(new THREE.LineSegments(crossGeo, crossMat));
 
-    const animate = (now: number) => {
-      animationFrameId = requestAnimationFrame(animate);
-      if (document.hidden) return;
-      if (now - lastFrameTime < minFrameMs) return;
+    scene.add(plinthGroup);
+    plinthGroupRef.current = plinthGroup;
 
-      const updated = controls.update();
-      if (controls.autoRotate || updated || needsRenderRef.current) {
-        lastFrameTime = now;
-        needsRenderRef.current = false;
-        renderer.render(scene, camera);
-      }
-    };
-    animationFrameId = requestAnimationFrame(animate);
+    const modelGroup = new THREE.Group();
+    scene.add(modelGroup);
+    modelGroupRef.current = modelGroup;
 
-    const handleResize = () => {
-      if (!container || !camera || !renderer) return;
-      const w = container.clientWidth;
-      const h = container.clientHeight;
+    // Resize observer
+    const onResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || 800;
+      const h = container.clientHeight || 560;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      needsRenderRef.current = true;
     };
-    window.addEventListener('resize', handleResize);
+    const ro = new ResizeObserver(onResize);
+    ro.observe(container);
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'p' || e.key === 'P') {
-        take4KSnapshot();
-      } else if (e.key === 'Escape') {
-        onClose();
+    // Animation loop
+    let rafId = 0;
+    const clock = new THREE.Clock();
+    const animate = () => {
+      rafId = requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (targetCamRef.current) {
+        camera.position.lerp(targetCamRef.current.pos, Math.min(1, dt * 6));
+        controls.target.lerp(targetCamRef.current.target, Math.min(1, dt * 6));
+        if (camera.position.distanceTo(targetCamRef.current.pos) < 0.005) {
+          targetCamRef.current = null;
+        }
+      } else if (autoRotateRef.current && modelGroupRef.current) {
+        modelGroupRef.current.rotation.y += dt * 0.42;
       }
+
+      controls.update();
+      renderer.render(scene, camera);
     };
-    window.addEventListener('keydown', handleKeyDown);
+    animate();
 
     return () => {
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('keydown', handleKeyDown);
-      cancelAnimationFrame(animationFrameId);
-      if (currentModelGroupRef.current) {
-        scene.remove(currentModelGroupRef.current);
-        disposeObjectGeometryAndMaterials(currentModelGroupRef.current);
-        currentModelGroupRef.current = null;
-      }
-      floorGeo.dispose();
-      floorMat.dispose();
-      pedestalGeo.dispose();
-      pedestalMat.dispose();
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
       controls.dispose();
+      plinthTex.dispose();
+      plinthGeo.dispose();
+      plinthMat.dispose();
+      rimRingGeo.dispose();
+      rimRingMat.dispose();
       renderer.dispose();
       sceneRef.current = null;
       cameraRef.current = null;
-      rendererRef.current = null;
       controlsRef.current = null;
+      modelGroupRef.current = null;
+      plinthGroupRef.current = null;
     };
   }, [isOpen]);
 
+  // Load 1:1 metric GLB whenever activeProduct changes
   useEffect(() => {
-    if (controlsRef.current) {
-      controlsRef.current.autoRotate = isAutoRotate;
-      needsRenderRef.current = true;
+    if (!isOpen || !modelGroupRef.current) return;
+    const url = activeProduct.model3d;
+    if (!url) {
+      setLoadError('No 3D CAD file assigned to this lot.');
+      setIsLoading(false);
+      return;
     }
-  }, [isAutoRotate]);
-
-  // Load 3D Model once per product open
-  useEffect(() => {
-    if (!isOpen || !sceneRef.current) return;
 
     let cancelled = false;
     setIsLoading(true);
-    const modelPath = activeProduct.model3d || '/assets/models/hoodie_master.glb';
-    const isKicks = activeProduct.category === 'kicks' || modelPath.includes('kicks');
+    setLoadError(null);
 
-    if (currentModelGroupRef.current && sceneRef.current) {
-      sceneRef.current.remove(currentModelGroupRef.current);
-      disposeObjectGeometryAndMaterials(currentModelGroupRef.current);
-      currentModelGroupRef.current = null;
+    const group = modelGroupRef.current;
+    // Dispose previous meshes/materials cleanly
+    while (group.children.length > 0) {
+      const child = group.children.pop()!;
+      child.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry?.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => m?.dispose());
+        }
+      });
     }
+    group.rotation.set(0, 0, 0);
 
     const loader = new GLTFLoader();
-    loader.setDRACOLoader(getDracoLoader());
-
     loader.load(
-      modelPath,
+      url,
       (gltf) => {
-        if (cancelled || !sceneRef.current) {
-          disposeObjectGeometryAndMaterials(gltf.scene);
-          return;
-        }
+        if (cancelled || !modelGroupRef.current) return;
+        const root = gltf.scene;
+        // Strict 1:1 metric scale — Blender exported exact meters grounded at Y=0
+        root.scale.set(1, 1, 1);
 
-        const model = gltf.scene;
-
-        if (isKicks) {
-          model.scale.set(3.4, 3.4, 3.4);
-          model.position.set(0, -0.06, 0);
-          model.rotation.y = -Math.PI / 4;
-
-          if (floorRef.current) floorRef.current.position.y = -0.32;
-          if (pedestalRef.current) pedestalRef.current.position.y = -0.33;
-
-          if (cameraRef.current && controlsRef.current) {
-            cameraRef.current.position.set(0.65, 0.38, 0.95);
-            controlsRef.current.target.set(0, 0.05, 0);
-            controlsRef.current.minDistance = 0.35;
-            controlsRef.current.maxDistance = 2.5;
-            controlsRef.current.update();
-          }
-        } else {
-          model.scale.set(1.15, 1.15, 1.15);
-          model.position.set(0, 0, 0);
-          model.rotation.y = 0;
-
-          if (floorRef.current) floorRef.current.position.y = -1.12;
-          if (pedestalRef.current) pedestalRef.current.position.y = -1.13;
-
-          if (cameraRef.current && controlsRef.current) {
-            cameraRef.current.position.set(0, 0.08, 2.2);
-            controlsRef.current.target.set(0, -0.05, 0);
-            controlsRef.current.minDistance = 0.8;
-            controlsRef.current.maxDistance = 4.0;
-            controlsRef.current.update();
-          }
-        }
-
-        fabricMeshRef.current = null;
-        model.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const mesh = child as THREE.Mesh;
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            if (!mesh.material || !(mesh.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
-              mesh.material = new THREE.MeshStandardMaterial({
-                color: 0xffffff,
-                roughness: 0.72,
-                metalness: 0.05,
-              });
-            }
-            fabricMeshRef.current = mesh;
+        let tris = 0;
+        root.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            const g = obj.geometry;
+            tris += g.index ? g.index.count / 3 : (g.attributes.position?.count || 0) / 3;
           }
         });
 
-        sceneRef.current.add(model);
-        currentModelGroupRef.current = model;
-        setIsLoading(false);
-        needsRenderRef.current = true;
+        // Compute true physical Box3 before adding
+        const box = new THREE.Box3().setFromObject(root);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
 
-        applyActiveColorway();
+        // Center X/Z at 0 and ground exact bottom at Y=0
+        root.position.set(-center.x, -box.min.y, -center.z);
+        applyDyeLotTint(root, getSwatchHex(activeProductRef.current, activeColorRef.current));
+
+        modelGroupRef.current.add(root);
+
+        // Recompute grounded Box3 for pedestal scaling & camera framing
+        const groundedBox = new THREE.Box3().setFromObject(modelGroupRef.current);
+        const gCenter = new THREE.Vector3();
+        const gSize = new THREE.Vector3();
+        groundedBox.getCenter(gCenter);
+        groundedBox.getSize(gSize);
+
+        const maxHoriz = Math.max(gSize.x, gSize.z);
+        const maxDim = Math.max(gSize.x, gSize.y, gSize.z);
+        const sphereRadius = Math.max(0.14, maxDim * 0.62);
+
+        if (plinthGroupRef.current) {
+          const pScale = Math.max(0.32, Math.min(1.35, (maxHoriz * 1.45) / 1.0));
+          plinthGroupRef.current.scale.set(pScale, 1, pScale);
+        }
+
+        framingRef.current = { center: gCenter, radius: sphereRadius };
+        if (controlsRef.current) {
+          controlsRef.current.minDistance = sphereRadius * 0.9;
+          controlsRef.current.maxDistance = sphereRadius * 6.5;
+        }
+
+        setMetricDims({
+          w: +(gSize.x * 100).toFixed(1),
+          d: +(gSize.z * 100).toFixed(1),
+          h: +(gSize.y * 100).toFixed(1),
+        });
+        setTriCount(Math.round(tris));
+        moveCameraToPreset('iso', true);
+        setIsLoading(false);
       },
       undefined,
-      (err) => {
-        if (!cancelled) {
-          console.error('Error loading 3D model:', err);
-          setIsLoading(false);
-        }
+      () => {
+        if (cancelled) return;
+        setLoadError('Failed to load 1:1 Blender GLB asset.');
+        setIsLoading(false);
       }
     );
 
     return () => {
       cancelled = true;
     };
-  }, [activeProduct.id, isOpen]);
+  }, [isOpen, activeProduct, moveCameraToPreset]);
 
-  const getTextureAtlasUrl = (model3dPath: string | undefined, swatchName: string) => {
-    let modelKey = 'hero';
-    if (model3dPath) {
-      const match = model3dPath.match(/(?:hoodie|tee|kicks)_([a-z0-9]+)\.glb/i);
-      if (match) {
-        modelKey = match[1] === 'master' ? 'hero' : match[1];
-      }
-    }
-
-    const lower = (swatchName || '').toLowerCase().trim();
-
-    // Exact model+swatch overrides for multi-keyword swatch labels
-    const exactOverrides: Record<string, Record<string, string>> = {
-      p1: { 'royal blue': 'blue', 'crimson red': 'red' },
-      p5: { 'washed black': 'black', 'golden sunset': 'gold' },
-      p6: { 'carbon black': 'carbon' },
-      p9: { 'triple obsidian': 'black' },
-      p10: { 'onyx & bone': 'onyx' },
-      p11: { 'chocolate suede': 'choco' },
-      p12: { 'obsidian & crimson': 'crimson' },
-      p14: { 'washed onyx': 'onyx' },
-      p15: { 'washed pine': 'pine', 'slate charcoal': 'slate' },
-      p16: { 'off-white raw duck': 'duck', 'navy blue heavyweight': 'navy' },
-    };
-
-    let matchedSlug = exactOverrides[modelKey]?.[lower] || '';
-
-    if (!matchedSlug) {
-      // Match whole words first so 'ash' never collides with 'washed'
-      const validSlugs = [
-        'asphalt', 'charcoal', 'obsidian', 'espresso', 'graphite',
-        'crimson', 'indigo', 'emerald', 'carbon', 'cement',
-        'cocoa', 'choco', 'khaki', 'olive', 'maroon', 'ivory',
-        'noir', 'onyx', 'sail', 'duck', 'moss', 'navy',
-        'royal', 'blue', 'black', 'white', 'bone', 'sand',
-        'rose', 'sage', 'pine', 'slate', 'grey', 'gold',
-        'ash', 'tan', 'red', 'jet',
-      ];
-      for (const slug of validSlugs) {
-        const re = new RegExp(`\\b${slug}\\b`, 'i');
-        if (re.test(lower)) {
-          matchedSlug = slug;
-          break;
-        }
-      }
-    }
-
-    if (matchedSlug === 'blue' && modelKey !== 'p1') matchedSlug = 'royal';
-    if (!matchedSlug) {
-      const defaults: Record<string, string> = {
-        hero: 'asphalt',
-        p1: 'black',
-        p2: 'cocoa',
-        p3: 'black',
-        p4: 'sand',
-        p5: 'white',
-        p6: 'carbon',
-        p7: 'sand',
-        p8: 'indigo',
-        p9: 'bone',
-        p10: 'noir',
-        p11: 'choco',
-        p12: 'sail',
-        p13: 'asphalt',
-        p14: 'graphite',
-        p15: 'espresso',
-        p16: 'obsidian',
-      };
-      matchedSlug = defaults[modelKey] || 'black';
-    }
-
-    return {
-      atlasUrl: `/assets/models/textures/tex_${modelKey}_${matchedSlug}.webp`,
-      fallbackUrl: `/assets/models/textures/tex_${modelKey}.webp`,
-    };
-  };
-
-  const applyActiveColorway = () => {
-    const currentSwatch =
-      activeProduct.swatches?.find((s) => s.name === activeColor) ||
-      activeProduct.swatches?.[0];
-
-    if (!fabricMeshRef.current) return;
-
-    const mat = fabricMeshRef.current.material as THREE.MeshStandardMaterial;
-    if (!mat) return;
-
-    const isKicks = activeProduct.category === 'kicks' || (activeProduct.model3d || '').includes('kicks');
-    const { atlasUrl, fallbackUrl } = getTextureAtlasUrl(
-      activeProduct.model3d,
-      currentSwatch?.name || activeColor
-    );
-
-    const textureLoader = new THREE.TextureLoader();
-    const maxAniso = Math.min(
-      rendererRef.current?.capabilities.getMaxAnisotropy() || 4,
-      isLowEndRef.current ? 2 : 4
-    );
-
-    const loadCachedTexture = (
-      url: string,
-      isSRGB: boolean,
-      onDone: (tex: THREE.Texture) => void,
-      onErr?: () => void
-    ) => {
-      if (textureCache.has(url)) {
-        onDone(textureCache.get(url)!);
-        return;
-      }
-      textureLoader.load(
-        url,
-        (tex) => {
-          if (isSRGB) tex.colorSpace = THREE.SRGBColorSpace;
-          tex.flipY = false;
-          tex.anisotropy = maxAniso;
-          textureCache.set(url, tex);
-          onDone(tex);
-        },
-        undefined,
-        onErr
-      );
-    };
-
-    if (isKicks) {
-      const normalUrl = '/assets/models/shoe_textures/normal_opt.webp';
-      const ormUrl = '/assets/models/shoe_textures/orm_opt.webp';
-
-      const applyKicksPbr = () => {
-        if (sharedKicksNormal) {
-          mat.normalMap = sharedKicksNormal;
-          mat.normalScale = new THREE.Vector2(0.85, 0.85);
-        }
-        if (sharedKicksRoughness) {
-          mat.roughnessMap = sharedKicksRoughness;
-          mat.metalnessMap = sharedKicksRoughness;
-        }
-
-        if (activeProduct.id === 'wc-cat-11') {
-          mat.roughness = 0.88;
-          mat.metalness = 0.02;
-        } else if (activeProduct.id === 'wc-cat-10') {
-          mat.roughness = 0.76;
-          mat.metalness = 0.08;
-        } else if (activeProduct.id === 'wc-cat-16') {
-          mat.roughness = 0.82;
-          mat.metalness = 0.03;
-        } else {
-          mat.roughness = 0.68;
-          mat.metalness = 0.05;
-        }
-
-        mat.color.set(0xffffff);
-        mat.needsUpdate = true;
-        needsRenderRef.current = true;
-      };
-
-      if (!sharedKicksNormal) {
-        textureLoader.load(normalUrl, (normTex) => {
-          normTex.flipY = false;
-          normTex.anisotropy = maxAniso;
-          sharedKicksNormal = normTex;
-          applyKicksPbr();
-        });
-      }
-      if (!sharedKicksRoughness) {
-        textureLoader.load(ormUrl, (aoTex) => {
-          aoTex.flipY = false;
-          sharedKicksRoughness = aoTex;
-          applyKicksPbr();
-        });
-      }
-
-      loadCachedTexture(
-        atlasUrl,
-        true,
-        (diffuseTex) => {
-          mat.map = diffuseTex;
-          applyKicksPbr();
-        },
-        () => {
-          loadCachedTexture(fallbackUrl, true, (tex) => {
-            mat.map = tex;
-            applyKicksPbr();
-          });
-        }
-      );
-      return;
-    }
-
-    const isHoodie = activeProduct.category === 'hoodie' || (activeProduct.model3d || '').includes('hoodie');
-    const fabricNormal = getSharedFabricNormal(isHoodie, maxAniso);
-
-    const applyApparelTexture = (tex: THREE.Texture) => {
-      mat.map = tex;
-      if (fabricNormal) {
-        mat.normalMap = fabricNormal;
-        mat.normalScale = new THREE.Vector2(isHoodie ? 0.42 : 0.30, isHoodie ? 0.42 : 0.30);
-      }
-      mat.color.set(0xffffff);
-      mat.roughness = isHoodie ? 0.90 : 0.84;
-      mat.metalness = 0.02;
-      mat.needsUpdate = true;
-      needsRenderRef.current = true;
-    };
-
-    loadCachedTexture(
-      atlasUrl,
-      true,
-      applyApparelTexture,
-      () => {
-        loadCachedTexture(fallbackUrl, true, applyApparelTexture);
-      }
-    );
-  };
-
+  // Live colorway swatch tinting without reloading GLB
   useEffect(() => {
-    applyActiveColorway();
-  }, [activeColor]);
-
-  const setCameraPreset = (view: 'front' | 'back' | 'angle' | 'close') => {
-    if (!cameraRef.current || !controlsRef.current) return;
-    setActivePreset(view);
-    setIsAutoRotate(false);
-    const cam = cameraRef.current;
-    const ctrl = controlsRef.current;
-    const isKicks = activeProduct.category === 'kicks' || (activeProduct.model3d || '').includes('kicks');
-
-    if (isKicks) {
-      if (view === 'front') {
-        cam.position.set(0.65, 0.28, 0.65);
-        ctrl.target.set(0, 0.05, 0);
-      } else if (view === 'back') {
-        cam.position.set(-0.65, 0.28, -0.65);
-        ctrl.target.set(0, 0.05, 0);
-      } else if (view === 'angle') {
-        cam.position.set(0.85, 0.40, 0.85);
-        ctrl.target.set(0, 0.05, 0);
-      } else if (view === 'close') {
-        cam.position.set(0.38, 0.20, 0.42);
-        ctrl.target.set(0, 0.05, 0);
-      }
-    } else {
-      if (view === 'front') {
-        cam.position.set(0, 0.08, 2.2);
-        ctrl.target.set(0, -0.05, 0);
-      } else if (view === 'back') {
-        cam.position.set(0, 0.08, -2.2);
-        ctrl.target.set(0, -0.05, 0);
-      } else if (view === 'angle') {
-        cam.position.set(1.4, 0.30, 1.6);
-        ctrl.target.set(0, -0.05, 0);
-      } else if (view === 'close') {
-        cam.position.set(0, 0.20, 1.20);
-        ctrl.target.set(0, 0.14, 0);
-      }
-    }
-    ctrl.update();
-    needsRenderRef.current = true;
-  };
-
-  const take4KSnapshot = () => {
-    if (!rendererRef.current || !sceneRef.current || !cameraRef.current) return;
-    const renderer = rendererRef.current;
-    const scene = sceneRef.current;
-    const camera = cameraRef.current;
-
-    const origWidth = renderer.domElement.clientWidth || 1280;
-    const origHeight = renderer.domElement.clientHeight || 720;
-    const targetW = isLowEndRef.current ? 1920 : 2560;
-    const targetH = isLowEndRef.current ? 1080 : 1440;
-
-    renderer.setSize(targetW, targetH, false);
-    camera.aspect = targetW / targetH;
-    camera.updateProjectionMatrix();
-
-    renderer.render(scene, camera);
-    const dataURL = renderer.domElement.toDataURL('image/png');
-
-    const link = document.createElement('a');
-    link.download = `HOODOO_3D_${activeProduct.name.replace(/\s+/g, '_')}_${activeColor}.png`;
-    link.href = dataURL;
-    link.click();
-
-    renderer.setSize(origWidth, origHeight, false);
-    camera.aspect = origWidth / origHeight;
-    camera.updateProjectionMatrix();
-    needsRenderRef.current = true;
-
-    setSnapshotTaken(true);
-    setTimeout(() => setSnapshotTaken(false), 2500);
-  };
+    if (!isOpen || !modelGroupRef.current) return;
+    applyDyeLotTint(modelGroupRef.current, getSwatchHex(activeProduct, activeColor));
+  }, [isOpen, activeProduct, activeColor]);
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#09090b]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-2 sm:p-5"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="studio-3d-title"
+      aria-label={`1:1 3D Studio — ${activeProduct.name}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      {/* 3D WebGL Canvas Viewport */}
-      <div ref={mountRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing select-none" />
-
-      {/* Top Header Floating Dock */}
-      <div className="absolute top-0 left-0 right-0 p-5 sm:p-6 flex items-center justify-between pointer-events-none z-20">
-        <div className="flex items-center gap-3">
-          <div className={`w-9 h-9 rounded-xl ${currentPalette.studioAccentClass} flex items-center justify-center`}>
-            <Move3d className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div>
-            <div className={`text-[10px] font-mono font-bold uppercase tracking-widest ${currentPalette.badgeText}`}>
-              3D ATELIER VIEWPORT · 360° INSPECTION
-            </div>
-            <h2 id="studio-3d-title" className="text-sm sm:text-base font-extrabold tracking-tight text-white uppercase font-sans">
+      <div className="relative w-full max-w-[1280px] h-[92vh] max-h-[820px] bg-stone-ground border border-stone-line flex flex-col overflow-hidden shadow-2xl">
+        {/* Top Architectural Bar */}
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-stone-line bg-stone-slab">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-[0.16em] bg-ochre text-white shrink-0">
+              {activeProduct.lot}
+            </span>
+            <h2 className="font-display text-lg sm:text-2xl font-extrabold uppercase tracking-tight text-stone-ink truncate">
               {activeProduct.name}
             </h2>
+            <span className="hidden md:inline text-[10px] font-mono uppercase tracking-[0.14em] text-stone-muted">
+              · BLENDER 5.3 · 1:1 METRIC CAD
+            </span>
           </div>
-        </div>
-
-        <div className="flex items-center gap-3 pointer-events-auto">
           <button
-            onClick={take4KSnapshot}
-            aria-label="Export HD render frame"
-            className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-full bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-mono font-bold tracking-wider border border-neutral-700/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
-            title="Export Frame (Hotkey: P)"
-          >
-            <Camera className={`w-3.5 h-3.5 ${currentPalette.badgeText}`} aria-hidden="true" />
-            <span>EXPORT FRAME (P)</span>
-          </button>
-
-          <button
+            type="button"
             onClick={onClose}
-            aria-label="Close 3D View Space"
-            className="p-2.5 rounded-full bg-neutral-900 hover:bg-neutral-800 text-white border border-neutral-700 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
+            aria-label="Close 3D Studio"
+            className="w-9 h-9 flex items-center justify-center border border-stone-line hover:border-ochre hover:text-ochre text-stone-ink transition-colors shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
-      </div>
 
-      {/* Left Dock: Dedicated Single-Item Specification HUD */}
-      <div className="absolute left-6 top-24 pointer-events-auto z-20 max-w-[260px] hidden sm:flex flex-col gap-3">
-        <div className="p-4 rounded-2xl bg-neutral-950/90 border border-neutral-800 shadow-lg">
-          <div className="flex items-center gap-2 mb-2">
-            <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold tracking-widest uppercase border border-neutral-800 ${currentPalette.badgeBg} ${currentPalette.badgeText}`}>
-              {activeProduct.category}
-            </span>
-            <span className="text-[10px] font-mono font-bold text-neutral-400 tabular-nums">
-              ${activeProduct.price} USD
-            </span>
+        {/* Main Viewport + Inspector Sidebar */}
+        <div className="flex-1 flex flex-col lg:flex-row min-h-0">
+          {/* WebGL Stage */}
+          <div className="relative flex-1 min-h-[320px] bg-[#ECEAE4] dark:bg-[#181715]">
+            <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+
+            {/* Top-left 1:1 Metric Readout */}
+            <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-stone-ground/90 border border-stone-line text-[10px] font-mono uppercase tracking-[0.12em] text-stone-ink">
+                <Ruler className="w-3 h-3 text-ochre" aria-hidden="true" />
+                <span className="tabular-lot">
+                  {metricDims
+                    ? `${metricDims.w} × ${metricDims.d} × ${metricDims.h} cm`
+                    : activeProduct.dimensionsCm}
+                </span>
+              </div>
+              {triCount > 0 && (
+                <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 bg-stone-ground/90 border border-stone-line text-[10px] font-mono uppercase tracking-[0.12em] text-stone-muted">
+                  <Layers className="w-3 h-3" aria-hidden="true" />
+                  <span className="tabular-lot">{triCount.toLocaleString()} TRIS</span>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Camera Preset Bar */}
+            <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
+              <div className="inline-flex items-center border border-stone-line bg-stone-ground/92 pointer-events-auto">
+                {(['iso', 'front', 'back', 'detail'] as CameraPreset[]).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => {
+                      setAutoRotate(false);
+                      moveCameraToPreset(p);
+                    }}
+                    className={`px-2.5 sm:px-3 py-1.5 text-[10px] font-mono uppercase tracking-[0.14em] transition-colors ${
+                      preset === p
+                        ? 'bg-ochre text-white font-bold'
+                        : 'text-stone-ink hover:bg-stone-slab'
+                    }`}
+                  >
+                    {p === 'iso' ? '3/4' : p.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAutoRotate((r) => !r)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 border text-[10px] font-mono uppercase tracking-[0.14em] pointer-events-auto transition-colors ${
+                  autoRotate
+                    ? 'border-ochre bg-stone-ground/92 text-ochre font-bold'
+                    : 'border-stone-line bg-stone-ground/92 text-stone-ink hover:border-ochre'
+                }`}
+              >
+                <RotateCw className={`w-3 h-3 ${autoRotate ? 'animate-spin' : ''}`} aria-hidden="true" />
+                <span>{autoRotate ? 'ORBIT ON' : 'ORBIT OFF'}</span>
+              </button>
+            </div>
+
+            {/* Loading / Error State */}
+            {(isLoading || loadError) && (
+              <div className="absolute inset-0 flex items-center justify-center bg-stone-ground/80 backdrop-blur-[2px]">
+                {loadError ? (
+                  <p className="text-xs font-mono uppercase tracking-wider text-ochre px-4 text-center">
+                    {loadError}
+                  </p>
+                ) : (
+                  <div className="flex flex-col items-center gap-2">
+                    <Compass className="w-5 h-5 text-ochre animate-spin" aria-hidden="true" />
+                    <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-stone-ink">
+                      Loading 1:1 Metric Mesh...
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
-          <h3 className="text-xs font-sans font-black uppercase tracking-tight text-white leading-snug mb-1">
-            {activeProduct.name}
-          </h3>
-          <p className="text-[10px] font-mono text-neutral-400 mb-3 leading-relaxed">
-            {activeProduct.subtitle}
-          </p>
-
-          {activeProduct.fabricSpecs && activeProduct.fabricSpecs.length > 0 && (
-            <div className="space-y-1.5 pt-2.5 border-t border-neutral-800">
-              <div className="text-[9px] font-mono font-bold text-neutral-300 uppercase tracking-wider">
-                MATERIAL & SPECS:
+          {/* Right Inspector Panel */}
+          <aside className="w-full lg:w-[300px] border-t lg:border-t-0 lg:border-l border-stone-line bg-stone-ground p-4 sm:p-5 flex flex-col gap-5 overflow-y-auto shrink-0">
+            {/* Dye-Lot Pigment Swatches */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.16em] text-stone-muted">
+                  Live Dye-Lot Tint
+                </span>
+                <span className="text-[10px] font-mono uppercase text-stone-ink">
+                  {activeColor}
+                </span>
               </div>
-              <ul className="space-y-1 text-[9px] font-mono text-neutral-400">
-                {activeProduct.fabricSpecs.slice(0, 3).map((spec, i) => (
-                  <li key={i} className="flex items-center gap-1.5">
-                    <span className="w-1 h-1 rounded-full bg-neutral-600 flex-shrink-0" />
-                    <span className="truncate">{spec}</span>
+              <div className="flex items-center gap-2.5">
+                {(activeProduct.swatches || []).map((sw) => {
+                  const selected = sw.name === activeColor;
+                  return (
+                    <button
+                      key={sw.name}
+                      type="button"
+                      onClick={() => setActiveColor(sw.name)}
+                      title={sw.name}
+                      aria-label={`Apply pigment ${sw.name}`}
+                      className={`w-8 h-8 rounded-full border border-stone-line transition-transform ${
+                        selected
+                          ? 'ring-2 ring-ochre ring-offset-2 ring-offset-stone-ground scale-105'
+                          : 'opacity-85 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: sw.color }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Fabric Specs */}
+            <div className="space-y-2 border-t border-stone-line pt-4">
+              <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.16em] text-stone-muted block">
+                Specification
+              </span>
+              <p className="text-xs text-stone-muted leading-relaxed">
+                {activeProduct.description}
+              </p>
+              <ul className="space-y-1 pt-1">
+                {activeProduct.fabricSpecs.map((spec) => (
+                  <li key={spec} className="text-[11px] font-mono text-stone-ink flex items-center gap-2">
+                    <span className="w-1 h-1 bg-ochre shrink-0" aria-hidden="true" />
+                    <span>{spec}</span>
                   </li>
                 ))}
               </ul>
             </div>
-          )}
 
-          <div className="mt-3 pt-2.5 border-t border-neutral-800 flex items-center gap-2 text-[9px] font-mono text-neutral-400">
-            <Move3d className="w-3.5 h-3.5 text-neutral-400 flex-shrink-0" aria-hidden="true" />
-            <span>DRAG TO ORBIT · SCROLL TO ZOOM</span>
-          </div>
+            {/* In-Modal 12-Lot Switcher */}
+            <div className="space-y-2 border-t border-stone-line pt-4 flex-1">
+              <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.16em] text-stone-muted block">
+                Switch Specimen (12 Lots)
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {CATALOG_PRODUCTS.map((item) => {
+                  const isCurrent = item.id === activeProduct.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveProduct(item);
+                        setActiveColor(item.swatches?.[0]?.name || 'Asphalt');
+                      }}
+                      className={`px-2 py-1.5 text-left border text-[10px] font-mono uppercase tracking-[0.06em] transition-colors truncate ${
+                        isCurrent
+                          ? 'border-ochre bg-stone-slab text-ochre font-bold'
+                          : 'border-stone-line text-stone-muted hover:text-stone-ink hover:border-stone-ink'
+                      }`}
+                      title={item.name}
+                    >
+                      {item.lot.replace('LOT ', '#')} · {SHORT_SPECIMEN_LABELS[item.id] || item.name.split(' ')[0]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </aside>
         </div>
       </div>
-
-      {/* Right Dock: Camera Presets & Auto-Rotate */}
-      <div className="absolute right-6 top-24 flex flex-col gap-2 pointer-events-auto z-20">
-        <button
-          onClick={() => setIsAutoRotate((prev) => !prev)}
-          aria-label="Toggle Auto-Rotate"
-          className={`flex items-center gap-2 px-3 py-2 rounded-full text-xs font-mono font-bold tracking-wider border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
-            isAutoRotate
-              ? `${currentPalette.buttonClass} border-transparent`
-              : 'bg-neutral-900 text-neutral-400 border-neutral-700 hover:text-white'
-          }`}
-          title="Toggle Auto-Rotate"
-        >
-          <RotateCw className="w-3.5 h-3.5" />
-          <span>{isAutoRotate ? 'ORBIT ON' : 'ORBIT OFF'}</span>
-        </button>
-
-        <div className="flex flex-col gap-1 p-1 bg-neutral-950/90 border border-neutral-800 rounded-2xl" role="radiogroup" aria-label="Camera angles">
-          {[
-            { id: 'front', label: 'FRONT' },
-            { id: 'angle', label: '45° ANGLE' },
-            { id: 'back', label: 'BACK' },
-            { id: 'close', label: 'CLOSE-UP' },
-          ].map((preset) => (
-            <button
-              key={preset.id}
-              onClick={() => setCameraPreset(preset.id as 'front' | 'back' | 'angle' | 'close')}
-              role="radio"
-              aria-checked={activePreset === preset.id}
-              aria-label={`Camera view ${preset.label}`}
-              className={`px-3 py-2 min-h-[36px] text-[10px] font-mono font-bold uppercase rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400 ${
-                activePreset === preset.id
-                  ? 'bg-neutral-800 text-white font-extrabold'
-                  : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
-              }`}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Bottom Floating Control Dock: Real-Time Colorway Switching */}
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-3 pointer-events-auto z-20 max-w-lg w-full px-4">
-        <div className="flex items-center gap-3 px-5 py-2.5 rounded-full bg-neutral-950/95 border border-neutral-800 shadow-lg">
-          <div className="text-[10px] font-mono font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-1.5 mr-1">
-            <Sparkles className={`w-3.5 h-3.5 ${currentPalette.badgeText}`} aria-hidden="true" />
-            <span>COLORWAY:</span>
-          </div>
-
-          <div className="flex items-center gap-2" role="radiogroup" aria-label="3D model colorway options">
-            {activeProduct.swatches?.map((swatch: Swatch) => {
-              const isSelected = activeColor === swatch.name;
-              return (
-                <button
-                  key={swatch.name}
-                  onClick={() => setActiveColor(swatch.name)}
-                  role="radio"
-                  aria-checked={isSelected}
-                  className={`group relative min-w-[40px] min-h-[40px] flex items-center justify-center p-1.5 rounded-full transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
-                    isSelected ? `scale-110 ring-2 ${currentPalette.ringClass}` : 'opacity-75 hover:opacity-100'
-                  }`}
-                  title={`Apply ${swatch.name} in 3D`}
-                  aria-label={`Select colorway ${swatch.name}`}
-                >
-                  <div
-                    className="w-6 h-6 rounded-full border border-neutral-600 shadow-inner"
-                    style={{ backgroundColor: swatch.color }}
-                  />
-                  {isSelected && (
-                    <span className="absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-neutral-900 border border-neutral-700 text-white text-[9px] font-mono font-bold whitespace-nowrap pointer-events-none">
-                      {swatch.name}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-widest">
-          DRAG TO ORBIT 360° • SCROLL TO ZOOM • SHIFT+DRAG TO PAN
-        </span>
-      </div>
-
-      {isLoading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 z-30">
-          <div className="w-10 h-10 rounded-full border-2 border-neutral-400 border-t-transparent animate-spin mb-3" />
-          <span className={`text-xs font-mono font-bold ${currentPalette.badgeText} uppercase tracking-widest`}>
-            LOADING 3D GARMENT...
-          </span>
-        </div>
-      )}
-
-      {snapshotTaken && (
-        <div className={`absolute top-20 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full ${currentPalette.buttonClass} text-xs font-mono font-bold uppercase tracking-widest shadow-lg z-40 transition-opacity`}>
-          FRAME SAVED TO DOWNLOADS
-        </div>
-      )}
     </div>
   );
 };

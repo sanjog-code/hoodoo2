@@ -7,11 +7,11 @@ interface LookbookItem {
   caption: string;
   image: string;
   alt: string;
-  category: 'hoodie' | 'tee' | 'kicks';
+  category: 'hoodie' | 'tee' | 'kicks' | 'accessory';
 }
 
 interface EditorialLookbookProps {
-  onSelectCategory?: (category: 'hoodie' | 'tee' | 'kicks') => void;
+  onSelectCategory?: (category: 'hoodie' | 'tee' | 'kicks' | 'accessory') => void;
 }
 
 const LOOKBOOK_ITEMS: LookbookItem[] = [
@@ -51,6 +51,15 @@ const LOOKBOOK_ITEMS: LookbookItem[] = [
     alt: 'Distressed black suede vulcanized skate sneakers on pale sunlit Venice concrete steps',
     category: 'kicks',
   },
+  {
+    id: 'lb-5',
+    lot: 'STUDY 05',
+    title: 'Accessories on Limestone',
+    caption: '18oz duck canvas tote, wool-cotton dock beanie, and crosshair-stamped sage twill cap.',
+    image: '/assets/editorial_graded/lookbook_05.webp',
+    alt: 'HOODOO 18oz canvas tote bag, ribbed dock beanie, and washed sage crosshair cap arranged on warm limestone',
+    category: 'accessory',
+  },
 ];
 
 export const EditorialLookbook: React.FC<EditorialLookbookProps> = ({ onSelectCategory }) => {
@@ -73,7 +82,7 @@ export const EditorialLookbook: React.FC<EditorialLookbookProps> = ({ onSelectCa
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-l border-t border-stone-line">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 border-l border-t border-stone-line">
         {LOOKBOOK_ITEMS.map((item) => (
           <article
             key={item.id}
@@ -92,7 +101,7 @@ export const EditorialLookbook: React.FC<EditorialLookbookProps> = ({ onSelectCa
                   src={item.image}
                   alt={item.alt}
                   loading="eager"
-                  decoding="async"
+                  decoding="sync"
                   width={880}
                   height={1100}
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
