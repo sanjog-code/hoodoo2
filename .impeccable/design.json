@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-25T17:15:00Z",
+  "title": "Design System: HOODOO Atelier",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Oxidized Rust-Ochre",
+        "canonical": "#b54a28",
+        "tonalRamp": ["#2d1209", "#4a1e10", "#6e2c18", "#9b3d1f", "#b54a28", "#cf6f4e", "#e3a38d", "#f5dfd7"]
+      },
+      "neutral-ground": {
+        "role": "neutral",
+        "displayName": "Sun-Bleached Limestone Ground",
+        "canonical": "#eceae4",
+        "tonalRamp": ["#262522", "#474540", "#6c6962", "#97938a", "#bdb9af", "#d4cfc4", "#e3e0d8", "#eceae4"]
+      },
+      "neutral-ink": {
+        "role": "neutral",
+        "displayName": "Pigment Carbon Ink",
+        "canonical": "#141413",
+        "tonalRamp": ["#141413", "#2b2a28", "#45433f", "#57544d", "#7a766e", "#a4a096", "#ccc8be", "#efece6"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display Wall Stamp", "purpose": "Monumental 500GSM / LOT backdrop stamp behind hero garment specimen." },
+      "headline": { "displayName": "Section Headline", "purpose": "Index and editorial archive section headers." },
+      "title": { "displayName": "Specimen Title", "purpose": "Unwrapped product titles inside 1px hairline ledger cards." },
+      "body": { "displayName": "Body Copy", "purpose": "Descriptions, studio lore, and policy prose." },
+      "label": { "displayName": "Lot / Action Label", "purpose": "Tabular prices, lot codes, tabs, and mono controls." }
+    },
+    "shadows": [
+      { "name": "garment-raking", "value": "drop-shadow(12px 14px 18px rgba(20, 20, 19, 0.28))", "purpose": "Natural directional contact shadow anchoring isolated cutout garments onto sunlit limestone plinth." },
+      { "name": "overlay-drawer", "value": "0 25px 50px -12px rgba(20, 20, 19, 0.35)", "purpose": "Separation for modal dialogs and slide-over bag drawer." }
+    ],
+    "motion": [
+      { "name": "transition-standard", "value": "150ms cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Snappy color, border, and subtle specimen scale transitions with prefers-reduced-motion collapse." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Add to Bag Bar",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary full-width CTA anchored beside tabular hero price.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">ADD TO BAG +</button>",
+      "css": ".ds-btn-primary { width: 100%; height: 44px; background: #b54a28; color: #ffffff; border: none; border-radius: 2px; font-family: 'Chivo Mono', monospace; font-size: 12px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; cursor: pointer; transition: background-color 150ms ease; } .ds-btn-primary:hover { background: #9b3d1f; } .ds-btn-primary:focus-visible { outline: 2px solid #b54a28; outline-offset: 2px; }"
+    },
+    {
+      "name": "Size Selector Disc",
+      "kind": "chip",
+      "refersTo": "chip-size",
+      "description": "Circular tactile size toggle inside the single-horizon specimen dock.",
+      "html": "<div class=\"ds-size-row\"><button class=\"ds-chip-size\" type=\"button\">M</button><button class=\"ds-chip-size ds-chip-size-active\" type=\"button\">L</button><button class=\"ds-chip-size\" type=\"button\">XL</button></div>",
+      "css": ".ds-size-row { display: flex; gap: 6px; } .ds-chip-size { width: 28px; height: 28px; border-radius: 9999px; background: #f5f3ee; color: #141413; border: 1px solid #d4cfc4; font-family: 'Chivo Mono', monospace; font-size: 10px; font-weight: 500; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; } .ds-chip-size:hover { border-color: #141413; } .ds-chip-size-active { background: #b54a28; border-color: #b54a28; color: #ffffff; font-weight: 700; }"
+    },
+    {
+      "name": "Ledger Specimen Card",
+      "kind": "card",
+      "refersTo": "button-bag-compact",
+      "description": "1px hairline bordered catalog specimen cell on daylight limestone ground.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-head\"><span>LOT 05 · HOODIE</span><span>3D</span></div><div class=\"ds-card-well\"></div><div class=\"ds-card-meta\"><span class=\"ds-card-title\">WESTSIDE PAISLEY</span><span class=\"ds-card-price\">$185</span></div><button class=\"ds-btn-compact\" type=\"button\">+ BAG</button></article>",
+      "css": ".ds-card { border: 1px solid #d4cfc4; background: #eceae4; padding: 14px; display: flex; flex-direction: column; gap: 10px; max-width: 240px; } .ds-card-head { display: flex; justify-content: space-between; font-family: 'Chivo Mono', monospace; font-size: 10px; color: #57544d; } .ds-card-well { aspect-ratio: 4/5; background: rgba(227,224,216,0.65); } .ds-card-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .ds-card-title { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 18px; color: #141413; text-transform: uppercase; } .ds-card-price { font-family: 'Chivo Mono', monospace; font-size: 13px; font-weight: 600; color: #141413; } .ds-btn-compact { align-self: flex-end; background: #b54a28; color: #ffffff; border: none; border-radius: 2px; padding: 6px 10px; font-family: 'Chivo Mono', monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.14em; cursor: pointer; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Concrete Dye-House Lot Sheet",
+    "overview": "HOODOO frames Los Angeles heavyweight streetwear garments as physical lot specimens resting on sunlit limestone plinths rather than isolated dark-mode cutouts or neon-trimmed e-commerce tiles. Every structural boundary uses 1px architectural hairlines rather than drop-shadow card containers.",
+    "keyCharacteristics": [
+      "Daylight-first sun-bleached limestone surfaces layered with raking-light concrete masonry",
+      "Single-accent oxidized rust-ochre discipline (#b54a28) reserved for active states and purchase CTAs",
+      "Compressed industrial display headings (Barlow Condensed) paired with tabular mono lot codes (Chivo Mono)",
+      "Continuous 1px hairline ledger grids across catalog, drawers, and field archive"
+    ],
+    "rules": [
+      { "name": "The Rare Ochre Rule", "body": "Oxidized rust-ochre (#b54a28) appears exclusively on active interactive states and primary purchase CTAs; backgrounds, borders, and headlines stay neutral stone and carbon ink.", "section": "colors" },
+      { "name": "The Channel-Alpha Rule", "body": "Every color CSS custom property stores space-separated RGB channels alongside its hex reference so Tailwind opacity modifiers resolve cleanly across light and dark modes.", "section": "colors" }
+    ],
+    "dos": [
+      "Do keep all product cutouts zero-halo on #e3e0d8 limestone wells with natural directional raking shadow.",
+      "Do self-host every WOFF2 font in /fonts/ (atelier-fonts.css) with zero external font stylesheets.",
+      "Do express theme colors via space-separated RGB CSS variables so opacity utilities stay intact in dark mode.",
+      "Do allow product titles inside 2-column mobile catalog cells to wrap cleanly rather than truncating with ellipses."
+    ],
+    "donts": [
+      "Don't place eyebrow kickers above section or card headings.",
+      "Don't add drop-shadow rounded boxes, glowing borders, pill clusters, or floating cookie overlays over first-viewport controls.",
+      "Don't use gradient fills or blur filters on the primary gothic HOODOO SVG wordmark.",
+      "Don't re-enable mirrored square tile textures across wide hero walls; use seamless asymmetrical limestone backdrops."
+    ]
+  }
+}
