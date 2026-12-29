@@ -204,14 +204,14 @@ export const CatalogGrid: React.FC<CatalogGridProps> = ({
                   </button>
                 </div>
 
-                {/* Seamless Limestone Studio Image Plate */}
+                {/* Seamless Transparent Cutout Plate */}
                 <button
                   type="button"
                   onClick={() => {
                     onSelectSpotlight(item);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="relative aspect-[4/5] w-full bg-[#EAE7E0] overflow-hidden focus-visible:ring-2 focus-visible:ring-ochre"
+                  className="relative aspect-[4/5] w-full bg-stone-slab/65 flex items-center justify-center p-2 sm:p-3 overflow-hidden focus-visible:ring-2 focus-visible:ring-ochre"
                   aria-label={`Feature ${item.name} in main lot spotlight`}
                 >
                   <img
@@ -220,8 +220,8 @@ export const CatalogGrid: React.FC<CatalogGridProps> = ({
                     loading="eager"
                     decoding="sync"
                     width={800}
-                    height={1000}
-                    className="w-full h-full object-cover object-center transition-transform duration-300 hover:scale-[1.03] dark:brightness-[0.88] dark:contrast-105"
+                    height={920}
+                    className="w-full h-full object-contain drop-shadow-[0_10px_14px_rgba(20,20,19,0.18)] transition-transform duration-300 hover:scale-[1.04]"
                   />
                 </button>
 

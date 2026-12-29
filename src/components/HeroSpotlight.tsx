@@ -39,13 +39,28 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
   const frontImg = activeSwatch?.image || product.image;
   const backImg = activeSwatch?.backImage || product.backImage || frontImg;
   const displayImage = viewSide === 'back' ? backImg : frontImg;
-  const isCutout =
-    viewSide === 'back'
-      ? activeSwatch?.cutout !== false && product.cutout === true
-      : (activeSwatch?.cutout ?? product.cutout) === true;
 
   const weightStamp = product.weightStamp || '500GSM';
   const lotStamp = product.lot || 'LOT 01';
+
+  // Category-aware physical scale so hoodies, tees, low-top kicks & accessories sit balanced & above the fold
+  const stageScaleClass =
+    product.category === 'kicks'
+      ? 'w-[86%] max-w-[390px] sm:max-w-[445px] lg:max-w-[485px] -mt-[15%] sm:-mt-[13%] lg:-mt-[13%]'
+      : product.category === 'accessory'
+        ? product.id === 'ac-01'
+          ? 'w-[72%] max-w-[310px] sm:max-w-[360px] lg:max-w-[400px] -mt-[17%] sm:-mt-[15%] lg:-mt-[13%]'
+          : 'w-[70%] max-w-[300px] sm:max-w-[350px] lg:max-w-[390px] -mt-[13%] sm:-mt-[11%] lg:-mt-[9%]'
+        : product.category === 'tee'
+          ? 'w-[76%] max-w-[330px] sm:max-w-[385px] lg:max-w-[425px] -mt-[18%] sm:-mt-[16%] lg:-mt-[14%]'
+          : 'w-[80%] max-w-[355px] sm:max-w-[410px] lg:max-w-[455px] -mt-[19%] sm:-mt-[17%] lg:-mt-[15%]';
+
+  const stageAspectClass =
+    product.category === 'kicks'
+      ? 'aspect-[800/560]'
+      : product.category === 'accessory' && product.id !== 'ac-01'
+        ? 'aspect-[800/660]'
+        : 'aspect-[800/920]';
 
   return (
     <section
@@ -72,32 +87,18 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
             </div>
           </div>
 
-          {/* Grounded Garment Specimen anchored directly onto the Limestone Plinth */}
-          <div className="relative z-10 -mt-[19%] sm:-mt-[17%] lg:-mt-[15%] pb-3 sm:pb-5 flex flex-col items-center">
-            <div className="relative w-[78%] max-w-[350px] sm:max-w-[400px] lg:max-w-[440px] aspect-[1024/1084] flex items-end justify-center">
-              {isCutout ? (
-                <img
-                  src={displayImage}
-                  alt={`${product.name} in ${selectedColor} (${viewSide} view)`}
-                  width={840}
-                  height={888}
-                  fetchPriority="high"
-                  decoding="sync"
-                  className="relative z-10 w-full h-full object-contain drop-shadow-[12px_14px_18px_rgba(20,20,19,0.28)] transition-opacity duration-200"
-                />
-              ) : (
-                <div className="relative z-10 w-[86%] aspect-[4/5] border border-stone-line/80 bg-[#EAE7E0] overflow-hidden shadow-[0_18px_36px_rgba(20,20,19,0.16)]">
-                  <img
-                    src={displayImage}
-                    alt={`${product.name} in ${selectedColor} (${viewSide} view)`}
-                    width={800}
-                    height={1000}
-                    fetchPriority="high"
-                    decoding="sync"
-                    className="w-full h-full object-cover object-center dark:brightness-[0.88] dark:contrast-105"
-                  />
-                </div>
-              )}
+          {/* Grounded Transparent Cutout Specimen anchored directly onto the Limestone Plinth */}
+          <div className={`relative z-10 pb-3 sm:pb-5 flex flex-col items-center mx-auto ${stageScaleClass}`}>
+            <div className={`relative w-full ${stageAspectClass} flex items-end justify-center`}>
+              <img
+                src={displayImage}
+                alt={`${product.name} in ${selectedColor} (${viewSide} view)`}
+                width={800}
+                height={920}
+                fetchPriority="high"
+                decoding="sync"
+                className="relative z-10 w-full h-full object-contain object-bottom drop-shadow-[10px_14px_18px_rgba(20,20,19,0.26)] transition-opacity duration-200"
+              />
             </div>
           </div>
         </div>
@@ -183,9 +184,10 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
             <span className="text-[8px] sm:text-[9px] font-mono uppercase tracking-[0.12em] text-stone-muted mb-1">
               SIZE
             </span>
-            <div className="flex items-center gap-0.5 sm:gap-1.5" role="radiogroup" aria-label="Garment size">
+            <div className="flex items-center gap-0.5 sm:gap-1.5 flex-wrap" role="radiogroup" aria-label="Garment size">
               {product.sizes.map((size) => {
                 const isSelected = selectedSize === size;
+                const isShoeSize = size.startsWith('US');
                 return (
                   <button
                     key={size}
@@ -193,7 +195,11 @@ export const HeroSpotlight: React.FC<HeroSpotlightProps> = ({
                     role="radio"
                     aria-checked={isSelected}
                     onClick={() => setSelectedSize(size)}
-                    className={`w-[21px] h-[21px] sm:w-7 sm:h-7 rounded-full text-[8.5px] sm:text-[10px] font-mono font-medium transition-colors border shrink-0 ${
+                    className={`${
+                      isShoeSize
+                        ? 'px-1.5 sm:px-2.5 h-[22px] sm:h-7'
+                        : 'w-[21px] h-[21px] sm:w-7 sm:h-7'
+                    } rounded-full text-[8px] sm:text-[10px] font-mono font-medium whitespace-nowrap transition-colors border shrink-0 ${
                       isSelected
                         ? 'bg-ochre border-ochre text-white font-bold'
                         : 'bg-stone-surface border-stone-line text-stone-ink hover:border-stone-ink'

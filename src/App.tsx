@@ -41,12 +41,12 @@ export function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          // Drop stale v1 cart items that lack v2 `lot` / `collection_v2` paths
+          // Drop stale v1/v2 opaque cart items so every bag thumbnail uses transparent cutouts_v2
           const valid = parsed.filter(
             (item: CartItem) =>
               item?.product?.lot &&
               typeof item.product.image === 'string' &&
-              !item.product.image.includes('/assets/collection/')
+              item.product.image.includes('/assets/cutouts_v2/')
           );
           if (valid.length > 0) return valid;
         }
